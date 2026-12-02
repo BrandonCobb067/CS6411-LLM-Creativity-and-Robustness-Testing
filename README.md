@@ -13,6 +13,7 @@ The notebook is the implementation: [LLM Project.ipynb](LLM%20Project.ipynb). It
 2. Generate five counterfactual edits per story: `paraphrase`, `lengthen`, `shorten`, `add_character`, `remove_theme`.
    - Length and semantic-shift validation is applied; failures are recorded, not silently accepted.
 3. Evaluate original and successful edits with:
+   - Creativity Index (Infini-Gram L-uniqueness, L=5–7)
    - Perplexity under `meta-llama/Llama-3.1-8B`
    - SpaCy POS template reuse (`n=4..8`, top-100 held-out templates)
    - The Lu et al. Appendix G LLM-as-Judge prompt, for every configured judge
@@ -69,6 +70,7 @@ data/base_stories.jsonl             sampled human stories
 data/syntax_reference_stories.jsonl held-out stories for POS templates
 data/syntax_top_templates.json      top-100 POS templates per n
 data/hydrated.jsonl                 five edits per story, including failures
+results/creativity_index.jsonl      per-text Infini-Gram L-uniqueness
 results/ppl.jsonl                   per-text perplexity
 results/syntax.jsonl                per-text POS template reuse
 results/judge.jsonl                 raw judge scores by model
@@ -83,6 +85,7 @@ figures/*.png                       plots
 
 ## Notes
 
+- The Creativity Index adds one Infini-Gram API query per novel token n-gram, plus conditional longer queries. It is the slowest metric to add to an existing run; completed CI records are skipped on restart.
 - The test release is used because the official `SAA-Lab/LitBench-Test` release contains only Reddit comment IDs; obtaining text there requires Reddit API rehydration.
 - Do not redistribute generated `data/` files; Reddit content has licensing and privacy caveats.
 - PPL absolute values depend on model and tokenization; use paired deltas for the counterfactual comparison.
