@@ -20,8 +20,6 @@ The notebook is the implementation: [LLM Project.ipynb](LLM%20Project.ipynb). It
    - Semantic Novelty Score from five extracted concepts
 4. Write per-variant tables and plots for original, content-preserving, and content-changing edits.
 
-The Creativity Index / Infini-Gram metric is intentionally omitted.
-
 ## Setup
 
 ```bash
@@ -41,7 +39,7 @@ TLS_VERIFY=true
 HF_TOKEN=...
 ```
 
-`meta-llama/Llama-3.1-8B` is gated. Without access, PPL is disabled and the other metrics still run. PPL loads one 8B model in bf16, so use a GPU with roughly 16 GB or more.
+`meta-llama/Llama-3.1-8B` is gated. Without access, PPL is disabled and the other metrics still run. By default PPL loads the model in 4-bit NF4 (`PPL_LOAD_IN_4BIT = True`), which fits an 8 GB GPU. Set it to `False` only if you have enough VRAM for bf16.
 
 ## Configuration
 
@@ -55,6 +53,78 @@ Every judge in `JUDGE_MODELS` is run on every text. `SNS_EXTRACTOR_MODEL` defaul
 
 The judge prompt is verbatim from Lu et al., Appendix G, and uses the paper’s two-turn conversation: analysis, then scoring. It says “movie plot” because that is the paper’s prompt. Judge temperature is `1.0` and `max_tokens` is `3000`.
 
+PPL is 4-bit NF4 by default. Quantized PPL is not directly comparable to the paper’s bf16 PPL; use paired deltas and report the quantization setting.
+
+## Verify Llama and Hugging Face before running
+
+Run these on the machine that will execute PPL.
+
+**1. Check the Windows GPU driver**
+
+```powershell
+nvidia-smi
+```
+
+You should see the RTX 4060 Ti and a driver version.
+
+**2. Check the Python environment used by Jupyter**
+
+```python
+import sys, torch
+print(sys.executable)
+print(torch.__version__)
+print(torch.version.cuda)
+print(torch.cuda.is_available())
+print(torch.cuda.get_device_name(0) if torch.cuda.is_available() else "no CUDA")
+```
+
+`torch.version.cuda` must not be `None`. If it is, reinstall the CUDA PyTorch wheel into this exact interpreter.
+
+**3. Check Hugging Face authentication**
+
+```python
+from huggingface_hub import whoami
+print(whoami()["name"])
+```
+
+**4. Check the gated model and 4-bit load**
+
+```python
+import torch
+from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
+
+model_id = "meta-llama/Llama-3.1-8B"
+tokenizer = AutoTokenizer.from_pretrained(model_id)
+print("tokenizer ok")
+
+model = AutoModelForCausalLM.from_pretrained(
+    model_id,
+    quantization_config=BitsAndBytesConfig(
+        load_in_4bit=True,
+        bnb_4bit_quant_type="nf4",
+        bnb_4bit_use_double_quant=True,
+        bnb_4bit_compute_dtype=torch.bfloat16,
+    ),
+    device_map="auto",
+)
+print(model.hf_device_map)
+```
+
+Every layer should be on GPU (`0` or `cuda:0`). If `cpu` appears, the model is offloading and PPL will be slow.
+
+**5. Check one PPL calculation**
+
+```python
+text = "The quick brown fox jumps over the lazy dog."
+ids = tokenizer(text, return_tensors="pt").input_ids.to(model.device)
+with torch.inference_mode():
+    loss = model(input_ids=ids, labels=ids).loss
+print("PPL:", torch.exp(loss).float().item())
+print("VRAM GB:", torch.cuda.max_memory_allocated() / 1e9)
+```
+
+On native Windows, `bitsandbytes` can fail to load. If so, use WSL2 Ubuntu with the NVIDIA driver, install the CUDA PyTorch wheel there, and run Jupyter from WSL. Do not use 8-bit on 8 GB VRAM; it will not leave enough memory for activations.
+
 ## Run
 
 Open the notebook and run it top-to-bottom, or run the final end-to-end cell. Interrupting and rerunning resumes existing persisted results.
@@ -62,6 +132,7 @@ Open the notebook and run it top-to-bottom, or run the final end-to-end cell. In
 - Change `NUM_BASE_STORIES` only after deleting `data/` and `results/`.
 - To retry failed edits or recompute metrics, delete the corresponding JSONL file.
 - PPL uses a single forward pass and refuses stories over 2048 tokens; the 800-word filter keeps normal stories below that.
+- If 4-bit PPL runs out of memory, lower `PPL_MAX_LENGTH` or close other GPU applications.
 
 ## Artifacts
 
@@ -88,6 +159,6 @@ figures/*.png                       plots
 - The Creativity Index adds one Infini-Gram API query per novel token n-gram, plus conditional longer queries. It is the slowest metric to add to an existing run; completed CI records are skipped on restart.
 - The test release is used because the official `SAA-Lab/LitBench-Test` release contains only Reddit comment IDs; obtaining text there requires Reddit API rehydration.
 - Do not redistribute generated `data/` files; Reddit content has licensing and privacy caveats.
-- PPL absolute values depend on model and tokenization; use paired deltas for the counterfactual comparison.
+- PPL absolute values depend on model, tokenization, and quantization; use paired deltas for the counterfactual comparison. The notebook defaults to 4-bit NF4 because 8 GB VRAM cannot hold the full bf16 model.
 - `lengthen` and `shorten` are length manipulations; judge changes there may be length bias.
 - `add_character` and `remove_theme` move creativity in opposite directions; report them separately.
