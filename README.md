@@ -49,6 +49,30 @@ The judge prompt is verbatim from Lu et al., Appendix G, and uses the paper’s 
 
 PPL is 4-bit NF4 by default. Quantized PPL is not directly comparable to the paper’s bf16 PPL; use paired deltas and report the quantization setting.
 
+## Creativity Index local index
+
+CI follows the paper’s public `creative_eval` implementation: the OLMo tokenizer plus a local `v4_dolmasample_olmo` Infini-Gram index. This avoids API rate limits entirely.
+
+`infini-gram` supports Linux and macOS, not native Windows. On Windows, run this part in WSL2.
+
+Download the 53 GiB index from the public S3 bucket:
+
+```bash
+aws s3 cp --no-sign-request --recursive \
+  s3://infini-gram-lite/index/v4_dolmasample_olmo \
+  "$CI_LOCAL_INDEX_PATH/v4_dolmasample_olmo"
+```
+
+Set `CI_LOCAL_INDEX_PATH` in the notebook to the parent directory, for example:
+
+```python
+CI_LOCAL_INDEX_PATH = "/data/infini-gram"
+```
+
+The engine maps the index from disk; an SSD is strongly recommended. If `CI_LOCAL_INDEX_PATH` is empty, CI is disabled and the other metrics still run.
+
+If you have old API-based `results/creativity_index.jsonl` records, delete that file before rerunning CI locally.
+
 ## Verify Llama and Hugging Face before running
 
 Run these on the machine that will execute PPL.
@@ -153,7 +177,7 @@ figures/*.png                       plots
 
 ## Notes
 
-- The Creativity Index adds one Infini-Gram API query per novel token n-gram, plus conditional longer queries. It is the slowest metric to add to an existing run; completed CI records are skipped on restart. The public API is rate-limited: the default is one worker with a 1-second delay and explicit 429 handling. It is still slow; use a local index or a CI subset if the API throttles.
+- The Creativity Index uses the paper’s local Infini-Gram engine and DJ Search, so it has no network rate limits. It requires the 53 GiB local index and Linux/macOS or WSL2. The index is memory-mapped from disk on a single machine; CI records are skipped on restart.
 - Error records are retried on rerun. Successful records are skipped. Judge errors now retain the judge model; SNS uses `SNS_MAX_TOKENS=2048` and judges use `JUDGE_MAX_TOKENS=8192`.
 - The analysis reports per-task deltas with `n` and per-variant metric counts. It no longer writes the pooled `content_group_summary.csv`/`content_groups.png`; those old files are stale and should be deleted. `shorten`/`lengthen` and `add_character`/`remove_theme` should be interpreted separately.
 - Do not mix judge models across runs. `JUDGE_MODELS` must match the models used for existing `results/judge.jsonl`, or delete that file before rerunning. The same applies to SNS extractor changes.

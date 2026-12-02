@@ -17,3 +17,4 @@ sentence-transformers>=3,<6
 spacy>=3.7,<4
 accelerate>=0.33,<2
 bitsandbytes>=0.43,<1
+infini-gram>=2.1.1,<3
