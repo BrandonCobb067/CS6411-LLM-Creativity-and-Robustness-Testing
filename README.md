@@ -9,7 +9,7 @@ The notebook is the implementation: [LLM Project.ipynb](LLM%20Project.ipynb). It
 1. Load `SAA-Lab/LitBench-Test-Release` human stories.
    - Prompts and chosen/rejected labels are discarded.
    - Duplicate IDs and texts are removed; stories are filtered to 100–800 words.
-   - 50 base stories and a disjoint 500-story syntax reference corpus are persisted.
+   - 150 base stories and a disjoint 500-story syntax reference corpus are persisted.
 2. Generate five counterfactual edits per story: `paraphrase`, `lengthen`, `shorten`, `add_character`, `remove_theme`.
    - Length and semantic-shift validation is applied; failures are recorded, not silently accepted.
 3. Evaluate original and successful edits with:
@@ -43,7 +43,7 @@ HF_TOKEN=...
 
 ## Configuration
 
-Model IDs and the judge list are set in the notebook’s configuration cell. Every judge in `JUDGE_MODELS` is run on every text. `SNS_EXTRACTOR_MODEL` defaults to the first judge.
+Model IDs and the judge list are set in the notebook’s configuration cell. Every judge in `JUDGE_MODELS` is run on every text, and SNS also runs once per judge model (`SNS_MODELS = JUDGE_MODELS`).
 
 The judge prompt is verbatim from Lu et al., Appendix G, and uses the paper’s two-turn conversation: analysis, then scoring. It says “movie plot” because that is the paper’s prompt. The current configuration uses judge temperature `0.0`, `JUDGE_MAX_TOKENS=8192`, and `SNS_MAX_TOKENS=2048`.
 
@@ -167,7 +167,8 @@ results/creativity_index.jsonl      per-text Infini-Gram L-uniqueness
 results/ppl.jsonl                   per-text perplexity
 results/syntax.jsonl                per-text POS template reuse
 results/judge.jsonl                 raw judge scores by model
-results/sns.jsonl                   concepts and SNS
+results/sns.jsonl                   concepts and SNS, one row per judge model
+results/sns_summary.csv             SNS means by extractor model
 results/summary_by_variant.csv      metric means and counts by variant
 results/delta_summary.csv           mean deltas and n vs original
 results/manipulation_summary.csv    length, semantic-shift, and pass rates
@@ -178,7 +179,8 @@ figures/*.png                       plots
 ## Notes
 
 - The Creativity Index uses the paper’s local Infini-Gram engine and DJ Search, so it has no network rate limits. It requires the 53 GiB local index and Linux/macOS or WSL2. The index is memory-mapped from disk on a single machine; CI records are skipped on restart.
-- Error records are retried on rerun. Successful records are skipped. Judge errors now retain the judge model; SNS uses `SNS_MAX_TOKENS=2048` and judges use `JUDGE_MAX_TOKENS=8192`.
+- Error records are retried on rerun. Successful records are skipped. Judge errors retain the judge model; SNS errors retain the extractor model. SNS uses `SNS_MAX_TOKENS=2048` and judges use `JUDGE_MAX_TOKENS=8192`.
+- With 150 base stories, SNS and judges multiply quickly: 900 evaluated texts × (10 judge calls + 5 SNS calls) plus hydration and CI. Expect this to be much slower than the 50-story run.
 - The analysis reports per-task deltas with `n` and per-variant metric counts. It no longer writes the pooled `content_group_summary.csv`/`content_groups.png`; those old files are stale and should be deleted. `shorten`/`lengthen` and `add_character`/`remove_theme` should be interpreted separately.
 - Do not mix judge models across runs. `JUDGE_MODELS` must match the models used for existing `results/judge.jsonl`, or delete that file before rerunning. The same applies to SNS extractor changes.
 - Old hydration records do not contain `finish_reason`/`max_tokens_used`; they were generated before that schema. Regenerate hydration if you need a fully auditable dataset.
