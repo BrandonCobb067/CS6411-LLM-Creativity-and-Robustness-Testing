@@ -1,1 +1,8 @@
 .env
+data/
+results/
+figures/
+__pycache__/
+.ipynb_checkpoints/
+.cache/
+*.parquet
