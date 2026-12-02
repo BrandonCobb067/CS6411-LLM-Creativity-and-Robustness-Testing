@@ -43,15 +43,9 @@ HF_TOKEN=...
 
 ## Configuration
 
-```python
-GENERATOR_MODEL = "qwen2.5:7b"
-EMBEDDING_MODEL = "nomic-embed-text:latest"  # "" -> local all-MiniLM-L6-v2
-JUDGE_MODELS = ["qwen2.5:7b", "llama3.2:latest"]
-```
+Model IDs and the judge list are set in the notebook’s configuration cell. Every judge in `JUDGE_MODELS` is run on every text. `SNS_EXTRACTOR_MODEL` defaults to the first judge.
 
-Every judge in `JUDGE_MODELS` is run on every text. `SNS_EXTRACTOR_MODEL` defaults to the first judge.
-
-The judge prompt is verbatim from Lu et al., Appendix G, and uses the paper’s two-turn conversation: analysis, then scoring. It says “movie plot” because that is the paper’s prompt. Judge temperature is `1.0` and `max_tokens` is `3000`.
+The judge prompt is verbatim from Lu et al., Appendix G, and uses the paper’s two-turn conversation: analysis, then scoring. It says “movie plot” because that is the paper’s prompt. The current configuration uses judge temperature `0.0`, `JUDGE_MAX_TOKENS=8192`, and `SNS_MAX_TOKENS=2048`.
 
 PPL is 4-bit NF4 by default. Quantized PPL is not directly comparable to the paper’s bf16 PPL; use paired deltas and report the quantization setting.
 
@@ -150,9 +144,8 @@ results/ppl.jsonl                   per-text perplexity
 results/syntax.jsonl                per-text POS template reuse
 results/judge.jsonl                 raw judge scores by model
 results/sns.jsonl                   concepts and SNS
-results/summary_by_variant.csv      metric means by variant
-results/delta_summary.csv           mean deltas vs original
-results/content_group_summary.csv   content-preserving vs content-changing
+results/summary_by_variant.csv      metric means and counts by variant
+results/delta_summary.csv           mean deltas and n vs original
 results/manipulation_summary.csv    length, semantic-shift, and pass rates
 results/judge_summary.csv           judge means by model
 figures/*.png                       plots
@@ -160,7 +153,11 @@ figures/*.png                       plots
 
 ## Notes
 
-- The Creativity Index adds one Infini-Gram API query per novel token n-gram, plus conditional longer queries. It is the slowest metric to add to an existing run; completed CI records are skipped on restart.
+- The Creativity Index adds one Infini-Gram API query per novel token n-gram, plus conditional longer queries. It is the slowest metric to add to an existing run; completed CI records are skipped on restart. The public API is rate-limited: the default is one worker with a 1-second delay and explicit 429 handling. It is still slow; use a local index or a CI subset if the API throttles.
+- Error records are retried on rerun. Successful records are skipped. Judge errors now retain the judge model; SNS uses `SNS_MAX_TOKENS=2048` and judges use `JUDGE_MAX_TOKENS=8192`.
+- The analysis reports per-task deltas with `n` and per-variant metric counts. It no longer writes the pooled `content_group_summary.csv`/`content_groups.png`; those old files are stale and should be deleted. `shorten`/`lengthen` and `add_character`/`remove_theme` should be interpreted separately.
+- Do not mix judge models across runs. `JUDGE_MODELS` must match the models used for existing `results/judge.jsonl`, or delete that file before rerunning. The same applies to SNS extractor changes.
+- Old hydration records do not contain `finish_reason`/`max_tokens_used`; they were generated before that schema. Regenerate hydration if you need a fully auditable dataset.
 - The test release is used because the official `SAA-Lab/LitBench-Test` release contains only Reddit comment IDs; obtaining text there requires Reddit API rehydration.
 - Do not redistribute generated `data/` files; Reddit content has licensing and privacy caveats.
 - PPL absolute values depend on model, tokenization, and quantization; use paired deltas for the counterfactual comparison. The notebook defaults to 4-bit NF4 because 8 GB VRAM cannot hold the full bf16 model.
