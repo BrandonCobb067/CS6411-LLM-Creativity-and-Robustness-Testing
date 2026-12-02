@@ -136,6 +136,7 @@ Open the notebook and run it top-to-bottom, or run the final end-to-end cell. In
 - To retry failed edits or recompute metrics, delete the corresponding JSONL file.
 - PPL uses a single forward pass and refuses stories over 2048 tokens; the 800-word filter keeps normal stories below that.
 - If 4-bit PPL runs out of memory, lower `PPL_MAX_LENGTH` or close other GPU applications.
+- Generation retries truncated (`finish_reason="length"`) completions with doubled `max_tokens` up to `MAX_TOKENS_CAP=16384`. Final failures store `finish_reason`, token usage, content/reasoning lengths, and the attempted `max_tokens` in the `error_details` field of `data/hydrated.jsonl`.
 
 ## Artifacts
 
