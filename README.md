@@ -105,7 +105,7 @@ The hydration, PPL, syntax, judge, and SNS stages skip keys that already exist. 
 
 - **Perplexity**: exponentiated mean token negative log-likelihood under Llama-3.1-8B. Long texts use a sliding window with a 50% stride; only newly covered tokens are scored.
 - **Syntactic templates**: POS n-grams for `n = 4..8`; the score is the average fraction of a text's POS n-grams that match one of the top-100 templates from the held-out human reference corpus. Lower means more varied syntax.
-- **LLM-as-Judge**: two-stage chain-of-thought plus the creative-writing rubric (Background Setup, Logic, Development, Originality). A text is predicted-creative when `Logic >= 4` and `Originality >= 4`.
+- **LLM-as-Judge**: the two-stage chain-of-thought prompt from Lu et al., Appendix G, is used verbatim. The second stage is sent as a second conversation turn with the first-stage analysis in the message history, matching the official `creative_eval` implementation. The prompt says “movie plot” because that is the paper’s creative-writing prompt; it is kept verbatim even though the inputs are stories. A text is predicted-creative when `Logic >= 4` and `Originality >= 4`. Judge temperature is `1.0` and `max_tokens` is `3000`, matching the paper’s default-generation setup.
 - **SNS**: five LLM-extracted concepts, embedded, then averaged pairwise `1 - cosine similarity`.
 
 ## Notes and limitations
