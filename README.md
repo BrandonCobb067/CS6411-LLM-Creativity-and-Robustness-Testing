@@ -107,10 +107,13 @@ model = AutoModelForCausalLM.from_pretrained(
     ),
     device_map="auto",
 )
-print(model.hf_device_map)
+print("model device:", model.device)
+print("first parameter:", next(model.parameters()).device)
+print("CUDA allocated GB:", torch.cuda.max_memory_allocated() / 1e9)
+print("4-bit loaded:", getattr(model, "is_loaded_in_4bit", None))
 ```
 
-Every layer should be on GPU (`0` or `cuda:0`). If `cpu` appears, the model is offloading and PPL will be slow.
+You want both devices to be `cuda:0`, CUDA memory allocated above zero, and `is_loaded_in_4bit=True`. `hf_device_map` is not exposed by every Transformers version; do not use it as the success check.
 
 **5. Check one PPL calculation**
 
