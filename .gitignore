@@ -2,6 +2,7 @@
 data/
 results/
 figures/
+exports/
 __pycache__/
 .ipynb_checkpoints/
 .cache/
